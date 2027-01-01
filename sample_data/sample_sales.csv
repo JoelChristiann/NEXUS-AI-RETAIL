@@ -1,0 +1,15 @@
+date,product_name,quantity,unit_price,total_amount,category
+2026-01-03,Arabica Coffee 250g,3,85000,255000,Coffee
+2026-01-05,Robusta Coffee 250g,5,65000,325000,Coffee
+2026-01-12,Arabica Coffee 250g,4,85000,340000,Coffee
+2026-02-02,Matcha Powder 100g,2,95000,190000,Tea
+2026-02-08,Robusta Coffee 250g,6,65000,390000,Coffee
+2026-02-14,Chocolate Cookies,8,35000,280000,Snacks
+2026-03-01,Arabica Coffee 250g,5,85000,425000,Coffee
+2026-03-04,Matcha Powder 100g,3,95000,285000,Tea
+2026-03-11,Chocolate Cookies,10,35000,350000,Snacks
+2026-03-19,Robusta Coffee 250g,4,65000,260000,Coffee
+2026-04-02,Matcha Powder 100g,4,95000,380000,Tea
+2026-04-09,Arabica Coffee 250g,6,85000,510000,Coffee
+2026-04-15,Chocolate Cookies,12,35000,420000,Snacks
+2026-04-22,Robusta Coffee 250g,7,65000,455000,Coffee
