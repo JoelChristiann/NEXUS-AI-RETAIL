@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -20,7 +22,7 @@ from app.api.v1.demo import router as demo_router
 from app.api.v1.products import router as products_router
 from app.api.v1.sales import router as sales_router
 from app.api.v1.monitoring import router as monitoring_router
-from app.core.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, MONITORING_SCHEDULER_ENABLED
+from app.core.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, IS_VERCEL, MONITORING_SCHEDULER_ENABLED
 from app.core.database import Base, engine
 from app.models import ActivityLog, AgentMessage, AgentRun, Approval, Campaign, DailySalesSnapshot, Dataset, DatasetFile, MonthlyEvaluation, Product, Sale, ToolExecution, User, Workflow  # noqa: F401 - mendaftarkan metadata tabel
 from app.services.monitoring_scheduler import monitoring_loop
@@ -78,14 +80,34 @@ def ensure_schema_upgrades(bind: Engine = engine) -> list[str]:
     return added
 
 
-# SQLite (pengembangan lokal): tabel dibuat otomatis dan database lama di-upgrade.
-# PostgreSQL: skema hanya dibuat lewat Alembic (`alembic upgrade head`), supaya riwayat migrasi tetap utuh.
-if engine.dialect.name == "sqlite":
-    Base.metadata.create_all(bind=engine)
-    ensure_schema_upgrades(engine)
+logger = logging.getLogger(__name__)
+_SCHEMA_READY = False
+
+
+def init_db_schema_if_needed() -> None:
+    global _SCHEMA_READY
+    if _SCHEMA_READY:
+        return
+    if engine.dialect.name == "sqlite":
+        Base.metadata.create_all(bind=engine)
+        ensure_schema_upgrades(engine)
+        _SCHEMA_READY = True
+    elif IS_VERCEL or os.getenv("AUTO_CREATE_SCHEMA", "").lower() == "true":
+        try:
+            Base.metadata.create_all(bind=engine)
+            ensure_schema_upgrades(engine)
+            _SCHEMA_READY = True
+        except Exception:
+            logger.exception("Gagal menginisialisasi skema database otomatis pada startup serverless")
+
+
+# SQLite (lokal) atau Serverless Vercel: pastikan tabel & upgrade kolom tersedia otomatis saat startup.
+init_db_schema_if_needed()
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    init_db_schema_if_needed()
     stop_event = asyncio.Event()
     task = asyncio.create_task(monitoring_loop(stop_event)) if MONITORING_SCHEDULER_ENABLED else None
     try:
@@ -126,6 +148,16 @@ app.include_router(agent_router, prefix="/api/v1")
 app.include_router(demo_router, prefix="/api/v1")
 app.include_router(workflows_router, prefix="/api/v1")
 app.include_router(agents_router, prefix="/api/v1")
+
+
+@app.get("/", tags=["health"])
+def root_info():
+    return {
+        "service": "nexus-ai-api",
+        "version": app.version,
+        "docs": "/docs",
+        "health": "/health",
+    }
 
 
 @app.get("/health", tags=["health"])

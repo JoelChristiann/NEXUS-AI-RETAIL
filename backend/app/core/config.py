@@ -22,20 +22,26 @@ def normalize_database_url(url: str) -> str:
 
 # Vercel menjalankan function pada filesystem aplikasi yang read-only. Data
 # sementara harus diarahkan ke /tmp; deployment database permanen tetap
-# menggunakan DATABASE_URL PostgreSQL pada environment produksi.
+# menggunakan DATABASE_URL / POSTGRES_URL PostgreSQL pada environment produksi.
 IS_VERCEL = os.getenv("VERCEL", "").lower() == "1"
 RUNTIME_DIR = Path("/tmp/nexus-ai") if IS_VERCEL else BASE_DIR
 
-# Default memakai path absolut di folder backend, sehingga tidak bergantung pada folder tempat uvicorn dijalankan.
-DATABASE_URL = normalize_database_url(
-    os.getenv("DATABASE_URL", f"sqlite:///{(RUNTIME_DIR / 'nexus.db').as_posix()}")
+# Mendukung DATABASE_URL maupun POSTGRES_URL (otomatis diinjeksi saat Connect Project di Vercel Storage Neon).
+_RAW_DB_URL = (
+    os.getenv("DATABASE_URL")
+    or os.getenv("POSTGRES_URL")
+    or f"sqlite:///{(RUNTIME_DIR / 'nexus.db').as_posix()}"
 )
+DATABASE_URL = normalize_database_url(_RAW_DB_URL)
+
 CORS_ORIGINS = [
     origin.strip().rstrip("/")
     for origin in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",")
     if origin.strip()
 ]
-CORS_ORIGIN_REGEX = os.getenv("CORS_ORIGIN_REGEX", "").strip() or None
+_DEFAULT_CORS_REGEX = r"https://.*\.vercel\.app" if IS_VERCEL else ""
+CORS_ORIGIN_REGEX = os.getenv("CORS_ORIGIN_REGEX", _DEFAULT_CORS_REGEX).strip() or None
+
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "10"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", str(RUNTIME_DIR / "storage" / "uploads")))
