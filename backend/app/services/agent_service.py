@@ -111,10 +111,14 @@ def build_prompt(context: dict[str, Any], message: str) -> str:
 def call_gemini(context: dict[str, Any], message: str) -> str:
     if not GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY belum diatur.")
+    active_model = GEMINI_MODEL
+    gen_config: dict[str, Any] = {"temperature": 0.4, "maxOutputTokens": max(GEMINI_MAX_OUTPUT_TOKENS, 4096)}
+    if active_model.startswith("gemini-2.5"):
+        gen_config["thinkingConfig"] = {"thinkingBudget": 0}
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
         "contents": [{"role": "user", "parts": [{"text": build_prompt(context, message)}]}],
-        "generationConfig": {"temperature": 0.4, "maxOutputTokens": GEMINI_MAX_OUTPUT_TOKENS},
+        "generationConfig": gen_config,
     }
     response = None
     last_error: Exception | None = None
@@ -122,13 +126,26 @@ def call_gemini(context: dict[str, Any], message: str) -> str:
         try:
             with httpx.Client(timeout=GEMINI_TIMEOUT_SECONDS) as client:
                 response = client.post(
-                    GEMINI_ENDPOINT.format(model=GEMINI_MODEL),
+                    GEMINI_ENDPOINT.format(model=active_model),
                     json=body,
                     headers={"x-goog-api-key": GEMINI_API_KEY},
                 )
-                if response.status_code == 404 and GEMINI_MODEL != "gemini-2.5-flash":
+                if response.status_code == 404 and active_model != "gemini-2.5-flash":
+                    active_model = "gemini-2.5-flash"
+                    body["generationConfig"] = {
+                        "temperature": 0.4,
+                        "maxOutputTokens": max(GEMINI_MAX_OUTPUT_TOKENS, 4096),
+                        "thinkingConfig": {"thinkingBudget": 0},
+                    }
                     response = client.post(
-                        GEMINI_ENDPOINT.format(model="gemini-2.5-flash"),
+                        GEMINI_ENDPOINT.format(model=active_model),
+                        json=body,
+                        headers={"x-goog-api-key": GEMINI_API_KEY},
+                    )
+                if response.status_code == 400 and "thinkingConfig" in body["generationConfig"]:
+                    body["generationConfig"].pop("thinkingConfig", None)
+                    response = client.post(
+                        GEMINI_ENDPOINT.format(model=active_model),
                         json=body,
                         headers={"x-goog-api-key": GEMINI_API_KEY},
                     )
@@ -144,15 +161,18 @@ def call_gemini(context: dict[str, Any], message: str) -> str:
         raise RuntimeError("Gemini tidak mengembalikan respons.") from last_error
     response.raise_for_status()
     payload = response.json()
-    candidate = payload["candidates"][0]
+    candidate = (payload.get("candidates") or [{}])[0]
     finish_reason = candidate.get("finishReason")
-    if finish_reason and finish_reason not in {"STOP", "FINISH_REASON_UNSPECIFIED"}:
-        raise RuntimeError(f"Respons Gemini berhenti sebelum selesai ({finish_reason}).")
-    text = candidate["content"]["parts"][0]["text"].strip()
-    # Gemini kadang mengembalikan judul saja walau request sukses. Jangan tampilkan
-    # jawaban parsial; caller akan memakai fallback lokal yang lengkap dan terukur.
-    if len(text) < 120 or text.endswith((":", "(", "-", "**")) or text[-1].isalnum():
-        raise RuntimeError("Respons Gemini terlalu pendek atau belum selesai.")
+    if finish_reason and finish_reason not in {"STOP", "FINISH_REASON_UNSPECIFIED", "MAX_TOKENS"}:
+        raise RuntimeError(f"Respons Gemini berhenti karena {finish_reason}.")
+    parts = candidate.get("content", {}).get("parts") or []
+    text = "\n".join(
+        str(part.get("text", ""))
+        for part in parts
+        if isinstance(part, dict) and not part.get("thought") and part.get("text")
+    ).strip()
+    if len(text) < 15 or text.endswith((":", "(", ",")):
+        raise RuntimeError("Respons Gemini terlalu pendek atau terpotong.")
     return text
 
 

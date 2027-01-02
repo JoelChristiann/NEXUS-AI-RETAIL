@@ -147,24 +147,45 @@ def gemini_json(prompt: str) -> Any:
     """Satu panggilan Gemini yang diminta menjawab JSON. Dipakai oleh setiap agent LLM."""
     if not GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY belum diatur.")
+    active_model = GEMINI_MODEL
+    gen_config: dict[str, Any] = {"responseMimeType": "application/json", "temperature": 0.6}
+    if active_model.startswith("gemini-2.5"):
+        gen_config["thinkingConfig"] = {"thinkingBudget": 0}
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
-        "generationConfig": {"responseMimeType": "application/json", "temperature": 0.6},
+        "generationConfig": gen_config,
     }
     with httpx.Client(timeout=GEMINI_TIMEOUT_SECONDS) as client:
         response = client.post(
-            GEMINI_ENDPOINT.format(model=GEMINI_MODEL),
+            GEMINI_ENDPOINT.format(model=active_model),
             json=body,
             headers={"x-goog-api-key": GEMINI_API_KEY},
         )
-        if response.status_code == 404 and GEMINI_MODEL != "gemini-2.5-flash":
+        if response.status_code == 404 and active_model != "gemini-2.5-flash":
+            active_model = "gemini-2.5-flash"
+            body["generationConfig"] = {
+                "responseMimeType": "application/json",
+                "temperature": 0.6,
+                "thinkingConfig": {"thinkingBudget": 0},
+            }
             response = client.post(
-                GEMINI_ENDPOINT.format(model="gemini-2.5-flash"),
+                GEMINI_ENDPOINT.format(model=active_model),
+                json=body,
+                headers={"x-goog-api-key": GEMINI_API_KEY},
+            )
+        if response.status_code == 400 and "thinkingConfig" in body["generationConfig"]:
+            body["generationConfig"].pop("thinkingConfig", None)
+            response = client.post(
+                GEMINI_ENDPOINT.format(model=active_model),
                 json=body,
                 headers={"x-goog-api-key": GEMINI_API_KEY},
             )
     response.raise_for_status()
-    text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
+    parts = response.json()["candidates"][0]["content"]["parts"]
+    text = next(
+        (str(p["text"]) for p in reversed(parts) if isinstance(p, dict) and p.get("text") and not p.get("thought")),
+        "",
+    )
     return json.loads(_strip_code_fence(text))
 
 
