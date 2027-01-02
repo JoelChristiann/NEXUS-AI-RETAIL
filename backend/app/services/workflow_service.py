@@ -19,7 +19,7 @@ from app.models.user import User
 from app.models.workflow import AgentMessage, AgentRun, Workflow
 from app.schemas.campaign import CampaignCreate
 from app.services.activity_service import record_activity
-from app.services.dataset_service import clean_column_names, read_dataset
+from app.services.dataset_service import clean_column_names, ensure_dataset_path, read_dataset
 from app.services.campaign_service import combine_generators
 from app.services.export_service import approval_expiry, build_export_payload, canonical_hash
 
@@ -272,7 +272,7 @@ def start_workflow(db: Session, user: User, payload: CampaignCreate) -> Workflow
 
         transition(workflow, "RUNNING")
         db.commit()
-        df = read_dataset(dataset.storage_path, dataset.file_type)
+        df = read_dataset(ensure_dataset_path(db, dataset), dataset.file_type)
         df.columns = clean_column_names(list(df.columns))
         mapping = json.loads(dataset.mapping_json)
         dataset_inputs = {"dataset_id": dataset.id}

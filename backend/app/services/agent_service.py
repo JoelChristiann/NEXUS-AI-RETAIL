@@ -126,6 +126,12 @@ def call_gemini(context: dict[str, Any], message: str) -> str:
                     json=body,
                     headers={"x-goog-api-key": GEMINI_API_KEY},
                 )
+                if response.status_code == 404 and GEMINI_MODEL != "gemini-2.5-flash":
+                    response = client.post(
+                        GEMINI_ENDPOINT.format(model="gemini-2.5-flash"),
+                        json=body,
+                        headers={"x-goog-api-key": GEMINI_API_KEY},
+                    )
             if response.status_code not in {429, 500, 502, 503, 504} or attempt >= GEMINI_RETRIES:
                 break
             time.sleep(0.5 * (attempt + 1))

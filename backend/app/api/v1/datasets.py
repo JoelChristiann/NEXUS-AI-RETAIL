@@ -15,13 +15,14 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
 from app.core.config import MAX_UPLOAD_BYTES, UPLOAD_DIR
 from app.core.database import get_db
-from app.models.dataset import Dataset
+from app.models.dataset import Dataset, DatasetFile
 from app.models.user import User
 from app.schemas.dataset import ValidateDatasetRequest
 from app.services.dataset_service import (
     calculate_analytics,
     clean_column_names,
     dataframe_preview,
+    ensure_dataset_path,
     infer_mapping,
     read_dataset,
     validate_dataframe,
@@ -107,6 +108,7 @@ async def upload_dataset(
             status="uploaded",
         )
         db.add(dataset)
+        db.merge(DatasetFile(dataset_id=dataset_id, content=content))
         db.commit()
         db.refresh(dataset)
         return serialize_dataset(dataset)
@@ -156,7 +158,7 @@ def validate_dataset(
 ):
     dataset = get_dataset_or_404(db, dataset_id, user)
     try:
-        df = read_dataset(dataset.storage_path, dataset.file_type)
+        df = read_dataset(ensure_dataset_path(db, dataset), dataset.file_type)
         df.columns = clean_column_names(list(df.columns))
     except Exception as exc:
         raise HTTPException(status_code=422, detail="File dataset tidak dapat dibaca kembali.") from exc
@@ -193,7 +195,7 @@ def dataset_analytics(
 
     mapping = json.loads(dataset.mapping_json)
     try:
-        df = read_dataset(dataset.storage_path, dataset.file_type)
+        df = read_dataset(ensure_dataset_path(db, dataset), dataset.file_type)
         df.columns = clean_column_names(list(df.columns))
         analytics = calculate_analytics(df, mapping)
     except Exception as exc:
@@ -230,6 +232,7 @@ def rename_dataset(
 def delete_dataset(dataset_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     dataset = get_dataset_or_404(db, dataset_id, user)
     Path(dataset.storage_path).unlink(missing_ok=True)
+    db.query(DatasetFile).filter(DatasetFile.dataset_id == dataset.id).delete()
     db.delete(dataset)
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

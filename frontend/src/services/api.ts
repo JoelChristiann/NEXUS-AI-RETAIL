@@ -26,7 +26,8 @@ import type {
   ValidationResult,
 } from '../types/api'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1'
+const RAW_API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1').trim().replace(/\/+$/, '')
+const API_BASE_URL = RAW_API_URL.endsWith('/api/v1') ? RAW_API_URL : `${RAW_API_URL}/api/v1`
 const API_ROOT_URL = API_BASE_URL.replace(/\/api\/v1\/?$/, '')
 const TOKEN_KEY = 'nexus-ai-token'
 
@@ -69,7 +70,12 @@ async function request<T>(path: string, { auth = true, headers, ...init }: Reque
   try {
     response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers: requestHeaders })
   } catch {
-    throw new Error('Tidak dapat terhubung ke backend. Pastikan FastAPI berjalan di http://localhost:8000.')
+    const isLocal = API_ROOT_URL.includes('localhost') || API_ROOT_URL.includes('127.0.0.1')
+    throw new Error(
+      isLocal
+        ? 'Tidak dapat terhubung ke backend. Pastikan FastAPI berjalan di http://localhost:8000.'
+        : 'Tidak dapat terhubung ke server backend. Jika baru dibuka setelah idle, tunggu sekitar 30–50 detik hingga server aktif lalu coba lagi.'
+    )
   }
 
   if (!response.ok) {

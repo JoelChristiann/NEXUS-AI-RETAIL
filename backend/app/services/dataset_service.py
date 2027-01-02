@@ -16,6 +16,27 @@ COLUMN_SYNONYMS = {
 }
 
 
+def ensure_dataset_path(db: Any, dataset: Any) -> Path:
+    """Pulihkan file dataset dari database jika disk lokal/ephemeral sudah dibersihkan."""
+    current_path = Path(dataset.storage_path)
+    if current_path.exists():
+        return current_path
+    from app.core.config import UPLOAD_DIR
+    from app.models.dataset import DatasetFile
+
+    record = db.query(DatasetFile).filter(DatasetFile.dataset_id == dataset.id).first()
+    if record is None or not record.content:
+        return current_path
+    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    restored_path = UPLOAD_DIR / f"{dataset.id}{dataset.file_type}"
+    restored_path.write_bytes(record.content)
+    if dataset.storage_path != str(restored_path):
+        dataset.storage_path = str(restored_path)
+        db.add(dataset)
+        db.commit()
+    return restored_path
+
+
 def read_dataset(path: str | Path, file_type: str) -> pd.DataFrame:
     file_path = Path(path)
     if file_type == ".csv":

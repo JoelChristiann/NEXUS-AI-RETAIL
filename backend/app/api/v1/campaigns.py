@@ -12,7 +12,7 @@ from app.models.dataset import Dataset
 from app.models.user import User
 from app.schemas.campaign import CampaignCreate
 from app.services.campaign_service import generate_campaign
-from app.services.dataset_service import calculate_analytics, clean_column_names, read_dataset
+from app.services.dataset_service import calculate_analytics, clean_column_names, ensure_dataset_path, read_dataset
 
 router = APIRouter(prefix="/campaigns", tags=["campaigns"])
 
@@ -58,7 +58,7 @@ def create_campaign(
         raise HTTPException(status_code=409, detail="Dataset harus berhasil divalidasi sebelum dibuatkan kampanye.")
 
     try:
-        df = read_dataset(dataset.storage_path, dataset.file_type)
+        df = read_dataset(ensure_dataset_path(db, dataset), dataset.file_type)
         df.columns = clean_column_names(list(df.columns))
         analytics = calculate_analytics(df, json.loads(dataset.mapping_json))
     except Exception as exc:

@@ -157,6 +157,12 @@ def gemini_json(prompt: str) -> Any:
             json=body,
             headers={"x-goog-api-key": GEMINI_API_KEY},
         )
+        if response.status_code == 404 and GEMINI_MODEL != "gemini-2.5-flash":
+            response = client.post(
+                GEMINI_ENDPOINT.format(model="gemini-2.5-flash"),
+                json=body,
+                headers={"x-goog-api-key": GEMINI_API_KEY},
+            )
     response.raise_for_status()
     text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
     return json.loads(_strip_code_fence(text))

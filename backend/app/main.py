@@ -20,9 +20,9 @@ from app.api.v1.demo import router as demo_router
 from app.api.v1.products import router as products_router
 from app.api.v1.sales import router as sales_router
 from app.api.v1.monitoring import router as monitoring_router
-from app.core.config import CORS_ORIGINS, MONITORING_SCHEDULER_ENABLED
+from app.core.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, MONITORING_SCHEDULER_ENABLED
 from app.core.database import Base, engine
-from app.models import ActivityLog, AgentMessage, AgentRun, Approval, Campaign, DailySalesSnapshot, Dataset, MonthlyEvaluation, Product, Sale, ToolExecution, User, Workflow  # noqa: F401 - mendaftarkan metadata tabel
+from app.models import ActivityLog, AgentMessage, AgentRun, Approval, Campaign, DailySalesSnapshot, Dataset, DatasetFile, MonthlyEvaluation, Product, Sale, ToolExecution, User, Workflow  # noqa: F401 - mendaftarkan metadata tabel
 from app.services.monitoring_scheduler import monitoring_loop
 
 # Kolom yang ditambahkan setelah versi awal. Database yang dibuat versi lama tidak otomatis memilikinya.
@@ -106,6 +106,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
+    allow_origin_regex=CORS_ORIGIN_REGEX,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],

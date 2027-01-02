@@ -13,12 +13,16 @@ backend/storage/uploads/*
 backend/storage/exports/*
 !backend/storage/exports/.gitkeep
 
-# Frontend
+# Frontend & deployment tooling
 node_modules/
 dist/
+.vercel/
 .env
 .env.*
 !.env.example
+
+# Local competition drafts (kept locally, excluded from public GitHub)
+PROPOSAL_TEKNIS_DRAFT.md
 
 # OS / editor
 .DS_Store
